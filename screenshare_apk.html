@@ -1,0 +1,1174 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="UTF-8"/>
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover"/>
+<meta name="theme-color" content="#0a0a0f"/>
+<meta name="mobile-web-app-capable" content="yes"/>
+<meta name="apple-mobile-web-app-capable" content="yes"/>
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent"/>
+<meta name="apple-mobile-web-app-title" content="بيركاست"/>
+<meta name="application-name" content="بيركاست"/>
+<meta name="description" content="تطبيق مشاركة الشاشة عبر WebRTC بدون خادم"/>
+
+<!-- PWA Manifest inline -->
+<link rel="manifest" href="data:application/json;charset=utf-8,%7B%22name%22%3A%22%D8%A8%D9%8A%D8%B1%D9%83%D8%A7%D8%B3%D8%AA%20-%20%D9%85%D8%B4%D8%A7%D8%B1%D9%83%D8%A9%20%D8%A7%D9%84%D8%B4%D8%A7%D8%B4%D8%A9%22%2C%22short_name%22%3A%22%D8%A8%D9%8A%D8%B1%D9%83%D8%A7%D8%B3%D8%AA%22%2C%22start_url%22%3A%22.%2F%22%2C%22display%22%3A%22standalone%22%2C%22background_color%22%3A%22%230a0a0f%22%2C%22theme_color%22%3A%22%2300e5ff%22%2C%22orientation%22%3A%22portrait%22%7D"/>
+
+<title>بيركاست · مشاركة الشاشة</title>
+
+<style>
+@import url('https://fonts.googleapis.com/css2?family=Cairo:wght@300;400;500;600;700&family=IBM+Plex+Mono:wght@400;500&display=swap');
+
+:root {
+  --bg: #0a0a0f;
+  --surface: #111118;
+  --surface2: #1a1a24;
+  --border: #2a2a3a;
+  --accent: #00e5ff;
+  --accent2: #7c3aed;
+  --danger: #ff4757;
+  --success: #00c896;
+  --warn: #ffa502;
+  --text: #e8e8f0;
+  --muted: #6b6b8a;
+  --font: 'Cairo', sans-serif;
+  --mono: 'IBM Plex Mono', monospace;
+
+  /* Safe area for notch / home bar */
+  --safe-top: env(safe-area-inset-top, 0px);
+  --safe-bottom: env(safe-area-inset-bottom, 0px);
+  --safe-left: env(safe-area-inset-left, 0px);
+  --safe-right: env(safe-area-inset-right, 0px);
+}
+
+*, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+html { height: 100%; overflow-x: hidden; }
+
+body {
+  font-family: var(--font);
+  background: var(--bg);
+  color: var(--text);
+  min-height: 100%;
+  min-height: -webkit-fill-available;
+  overflow-x: hidden;
+  -webkit-tap-highlight-color: transparent;
+  -webkit-font-smoothing: antialiased;
+  padding-top: var(--safe-top);
+  padding-bottom: var(--safe-bottom);
+}
+
+/* Grid overlay */
+body::before {
+  content: '';
+  position: fixed;
+  inset: 0;
+  background-image:
+    linear-gradient(rgba(0,229,255,0.012) 1px, transparent 1px),
+    linear-gradient(90deg, rgba(0,229,255,0.012) 1px, transparent 1px);
+  background-size: 36px 36px;
+  pointer-events: none;
+  z-index: 0;
+}
+
+.app {
+  position: relative;
+  z-index: 1;
+  max-width: 600px;
+  margin: 0 auto;
+  padding: 16px 14px calc(80px + var(--safe-bottom));
+}
+
+/* ── Header ── */
+header {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin-bottom: 24px;
+  padding: 14px 16px;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 16px;
+}
+
+.logo-mark {
+  width: 44px; height: 44px;
+  border: 2px solid var(--accent);
+  border-radius: 12px;
+  display: grid;
+  place-items: center;
+  box-shadow: 0 0 20px rgba(0,229,255,0.25);
+  flex-shrink: 0;
+}
+
+.logo-mark svg { width: 22px; height: 22px; }
+
+.brand { flex: 1; min-width: 0; }
+.brand h1 {
+  font-size: 1.2rem;
+  font-weight: 700;
+  color: var(--accent);
+  line-height: 1.2;
+}
+.brand p {
+  font-size: 0.7rem;
+  color: var(--muted);
+  margin-top: 2px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.status-pill {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  background: var(--surface2);
+  border: 1px solid var(--border);
+  border-radius: 20px;
+  padding: 7px 12px;
+  font-size: 0.72rem;
+  flex-shrink: 0;
+  transition: all 0.3s;
+}
+
+.dot {
+  width: 8px; height: 8px;
+  border-radius: 50%;
+  background: var(--muted);
+  flex-shrink: 0;
+  transition: background 0.3s;
+}
+.dot.connecting { background: var(--warn); animation: pulse 1s infinite; }
+.dot.connected  { background: var(--success); box-shadow: 0 0 8px var(--success); }
+.dot.error      { background: var(--danger); }
+
+@keyframes pulse { 0%,100%{opacity:1} 50%{opacity:0.25} }
+
+/* ── Mode Selector ── */
+.mode-selector {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 10px;
+  margin-bottom: 20px;
+}
+
+.mode-card {
+  background: var(--surface);
+  border: 2px solid var(--border);
+  border-radius: 16px;
+  padding: 20px 14px;
+  cursor: pointer;
+  transition: all 0.2s;
+  text-align: center;
+  position: relative;
+  overflow: hidden;
+  -webkit-tap-highlight-color: transparent;
+  touch-action: manipulation;
+  min-height: 110px;
+}
+
+.mode-card::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  opacity: 0;
+  transition: opacity 0.3s;
+  border-radius: 14px;
+}
+
+.mode-card.host::after   { background: radial-gradient(circle at 50% 60%, rgba(0,229,255,0.1) 0%, transparent 70%); }
+.mode-card.viewer::after { background: radial-gradient(circle at 50% 60%, rgba(124,58,237,0.1) 0%, transparent 70%); }
+
+.mode-card.active.host   { border-color: var(--accent); box-shadow: 0 0 24px rgba(0,229,255,0.2); }
+.mode-card.active.viewer { border-color: var(--accent2); box-shadow: 0 0 24px rgba(124,58,237,0.2); }
+.mode-card.active::after { opacity: 1; }
+
+.mode-icon { font-size: 2rem; margin-bottom: 8px; display: block; }
+
+.mode-card h3 {
+  font-size: 0.9rem;
+  font-weight: 600;
+  margin-bottom: 4px;
+}
+
+.mode-card.active.host h3   { color: var(--accent); }
+.mode-card.active.viewer h3 { color: #a78bfa; }
+
+.mode-card p { font-size: 0.72rem; color: var(--muted); line-height: 1.4; }
+
+/* ── Panel ── */
+.panel {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 16px;
+  overflow: hidden;
+  margin-bottom: 14px;
+}
+
+.panel-header {
+  padding: 12px 16px;
+  background: var(--surface2);
+  border-bottom: 1px solid var(--border);
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  font-size: 0.8rem;
+  font-weight: 600;
+  color: var(--muted);
+}
+
+.panel-num {
+  width: 24px; height: 24px;
+  border-radius: 7px;
+  background: var(--border);
+  display: grid;
+  place-items: center;
+  font-size: 0.72rem;
+  font-weight: 700;
+  color: var(--text);
+  flex-shrink: 0;
+}
+
+.panel-body { padding: 16px; }
+
+/* ── Buttons ── */
+.btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  padding: 13px 18px;
+  border-radius: 12px;
+  border: none;
+  font-family: var(--font);
+  font-size: 0.88rem;
+  font-weight: 600;
+  cursor: pointer;
+  transition: all 0.15s;
+  touch-action: manipulation;
+  -webkit-tap-highlight-color: transparent;
+  user-select: none;
+  white-space: nowrap;
+  min-height: 48px; /* Touch target */
+}
+
+.btn:disabled { opacity: 0.35; cursor: not-allowed; pointer-events: none; }
+.btn:active:not(:disabled) { transform: scale(0.96); }
+
+.btn-primary {
+  background: var(--accent);
+  color: #000;
+  width: 100%;
+}
+.btn-primary:not(:disabled):active { background: #33ebff; box-shadow: 0 0 20px rgba(0,229,255,0.4); }
+
+.btn-violet {
+  background: var(--accent2);
+  color: #fff;
+  width: 100%;
+}
+.btn-violet:not(:disabled):active { background: #8b5cf6; }
+
+.btn-danger {
+  background: transparent;
+  color: var(--danger);
+  border: 1.5px solid var(--danger);
+  width: 100%;
+}
+.btn-danger:not(:disabled):active { background: rgba(255,71,87,0.12); }
+
+.btn-ghost {
+  background: var(--surface2);
+  color: var(--text);
+  border: 1px solid var(--border);
+  flex: 1;
+}
+.btn-ghost:not(:disabled):active { border-color: var(--muted); }
+
+.btn-sm { padding: 10px 14px; font-size: 0.82rem; min-height: 42px; }
+
+.btn-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  align-items: center;
+  margin-top: 12px;
+}
+
+/* ── Toggle ── */
+.toggle-row {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  margin-bottom: 16px;
+  padding: 12px;
+  background: var(--surface2);
+  border-radius: 12px;
+  border: 1px solid var(--border);
+}
+
+.toggle {
+  position: relative;
+  width: 48px; height: 28px;
+  flex-shrink: 0;
+}
+
+.toggle input { opacity: 0; width: 0; height: 0; position: absolute; }
+
+.toggle-track {
+  position: absolute;
+  inset: 0;
+  background: var(--border);
+  border-radius: 14px;
+  cursor: pointer;
+  transition: background 0.2s;
+}
+
+.toggle-track::after {
+  content: '';
+  position: absolute;
+  top: 4px; right: 4px;
+  width: 20px; height: 20px;
+  border-radius: 50%;
+  background: var(--muted);
+  transition: all 0.2s;
+}
+
+.toggle input:checked + .toggle-track { background: rgba(0,229,255,0.3); }
+.toggle input:checked + .toggle-track::after {
+  right: auto;
+  left: 4px;
+  background: var(--accent);
+}
+
+.toggle-info { flex: 1; }
+.toggle-label { font-size: 0.88rem; font-weight: 500; color: var(--text); }
+.toggle-desc  { font-size: 0.72rem; color: var(--muted); margin-top: 2px; }
+
+/* ── Textarea / SDP ── */
+.sdp-area {
+  width: 100%;
+  background: var(--bg);
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  padding: 12px 14px;
+  color: var(--text);
+  font-family: var(--mono);
+  font-size: 0.68rem;
+  line-height: 1.6;
+  resize: none;
+  min-height: 100px;
+  transition: border-color 0.2s;
+  outline: none;
+  direction: ltr;
+  text-align: left;
+  -webkit-appearance: none;
+}
+
+.sdp-area:focus { border-color: var(--accent); }
+.sdp-area::placeholder { color: var(--muted); direction: rtl; text-align: right; }
+
+.sdp-label {
+  font-size: 0.78rem;
+  font-weight: 600;
+  color: var(--muted);
+  margin-bottom: 8px;
+  display: block;
+}
+
+.sdp-group { margin-bottom: 14px; }
+
+/* ── Video ── */
+.video-wrapper {
+  position: relative;
+  background: #000;
+  border-radius: 12px;
+  overflow: hidden;
+  aspect-ratio: 16/9;
+  border: 1px solid var(--border);
+}
+
+video {
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+  display: block;
+}
+
+.video-placeholder {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  color: var(--muted);
+  font-size: 0.8rem;
+}
+
+.video-placeholder .icon { font-size: 2.8rem; opacity: 0.35; }
+
+.video-badge {
+  position: absolute;
+  top: 8px; right: 8px;
+  background: rgba(0,0,0,0.75);
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  padding: 4px 10px;
+  font-size: 0.68rem;
+  color: var(--muted);
+  backdrop-filter: blur(6px);
+}
+
+.live-badge {
+  position: absolute;
+  top: 8px; left: 8px;
+  background: var(--danger);
+  border-radius: 6px;
+  padding: 4px 10px;
+  font-size: 0.72rem;
+  font-weight: 700;
+  color: #fff;
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  animation: fadeIn 0.3s ease;
+}
+
+@keyframes fadeIn { from{opacity:0;transform:translateY(-4px)} to{opacity:1;transform:none} }
+
+/* ── Log ── */
+.log-box {
+  background: var(--bg);
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  padding: 10px 12px;
+  font-family: var(--mono);
+  font-size: 0.68rem;
+  line-height: 1.8;
+  max-height: 120px;
+  overflow-y: auto;
+  direction: ltr;
+  text-align: left;
+  -webkit-overflow-scrolling: touch;
+}
+
+.log-entry { display: flex; gap: 8px; }
+.log-time  { color: var(--border); flex-shrink: 0; }
+.log-entry.ok    .log-msg { color: var(--success); }
+.log-entry.warn  .log-msg { color: var(--warn); }
+.log-entry.error .log-msg { color: var(--danger); }
+.log-entry.info  .log-msg { color: var(--text); }
+
+/* ── Instructions ── */
+.instructions {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 16px;
+  padding: 18px;
+  margin-bottom: 16px;
+}
+
+.instructions h2 {
+  font-size: 0.82rem;
+  font-weight: 700;
+  color: var(--muted);
+  margin-bottom: 14px;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.steps { display: grid; gap: 10px; }
+
+.step {
+  display: flex;
+  gap: 12px;
+  align-items: flex-start;
+  padding: 10px 12px;
+  background: var(--surface2);
+  border-radius: 12px;
+  border: 1px solid var(--border);
+}
+
+.step-n {
+  width: 28px; height: 28px;
+  border-radius: 8px;
+  background: var(--border);
+  display: grid;
+  place-items: center;
+  font-size: 0.8rem;
+  font-weight: 700;
+  flex-shrink: 0;
+  color: var(--accent);
+}
+
+.step-content h4 { font-size: 0.85rem; font-weight: 600; margin-bottom: 3px; }
+.step-content p  { font-size: 0.75rem; color: var(--muted); line-height: 1.5; }
+
+.hidden { display: none !important; }
+
+/* ── APK-style Bottom Nav ── */
+.bottom-nav {
+  position: fixed;
+  bottom: 0;
+  left: 0; right: 0;
+  background: var(--surface);
+  border-top: 1px solid var(--border);
+  display: flex;
+  padding-bottom: var(--safe-bottom);
+  z-index: 50;
+  backdrop-filter: blur(10px);
+  -webkit-backdrop-filter: blur(10px);
+}
+
+.nav-btn {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  padding: 10px 8px;
+  border: none;
+  background: transparent;
+  cursor: pointer;
+  color: var(--muted);
+  font-family: var(--font);
+  font-size: 0.65rem;
+  font-weight: 500;
+  transition: all 0.2s;
+  touch-action: manipulation;
+  -webkit-tap-highlight-color: transparent;
+  min-height: 60px;
+}
+
+.nav-btn svg { width: 22px; height: 22px; }
+.nav-btn.active { color: var(--accent); }
+.nav-btn.active svg { filter: drop-shadow(0 0 6px rgba(0,229,255,0.5)); }
+
+/* ── Toast ── */
+.toast {
+  position: fixed;
+  bottom: calc(70px + var(--safe-bottom));
+  left: 50%;
+  transform: translateX(-50%) translateY(80px);
+  background: var(--surface2);
+  border: 1px solid var(--accent);
+  border-radius: 12px;
+  padding: 12px 20px;
+  font-size: 0.82rem;
+  font-weight: 600;
+  color: var(--accent);
+  box-shadow: 0 8px 32px rgba(0,0,0,0.5);
+  transition: transform 0.3s cubic-bezier(0.34,1.56,0.64,1);
+  z-index: 100;
+  white-space: nowrap;
+  max-width: 90vw;
+  text-align: center;
+}
+
+.toast.show { transform: translateX(-50%) translateY(0); }
+
+/* Scrollbar */
+::-webkit-scrollbar { width: 4px; }
+::-webkit-scrollbar-track { background: transparent; }
+::-webkit-scrollbar-thumb { background: var(--border); border-radius: 2px; }
+
+/* Ripple effect for buttons */
+.btn { position: relative; overflow: hidden; }
+.btn::before {
+  content: '';
+  position: absolute;
+  width: 0; height: 0;
+  border-radius: 50%;
+  background: rgba(255,255,255,0.12);
+  transform: translate(-50%, -50%);
+  transition: width 0.4s ease, height 0.4s ease, opacity 0.4s ease;
+  opacity: 0;
+}
+.btn:active::before { width: 200px; height: 200px; opacity: 1; transition: none; }
+
+@media (min-width: 600px) {
+  .app { padding-top: 24px; }
+  .bottom-nav { max-width: 600px; left: 50%; right: auto; transform: translateX(-50%); border-radius: 20px 20px 0 0; border-left: 1px solid var(--border); border-right: 1px solid var(--border); }
+}
+</style>
+</head>
+<body>
+<div class="app">
+
+  <!-- Header -->
+  <header>
+    <div class="logo-mark">
+      <svg viewBox="0 0 24 24" fill="none" stroke="#00e5ff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+        <rect x="2" y="3" width="20" height="14" rx="2"/>
+        <polyline points="8 21 12 17 16 21"/>
+        <line x1="12" y1="17" x2="12" y2="21"/>
+      </svg>
+    </div>
+    <div class="brand">
+      <h1>بيركاست</h1>
+      <p>مشاركة الشاشة · P2P · بدون خادم</p>
+    </div>
+    <div class="status-pill" id="statusPill">
+      <div class="dot" id="statusDot"></div>
+      <span id="statusText">غير متصل</span>
+    </div>
+  </header>
+
+  <!-- Mode Selector -->
+  <div class="mode-selector">
+    <button class="mode-card host active" id="modeHost" onclick="setMode('host')">
+      <span class="mode-icon">🖥️</span>
+      <h3>مشاركة الشاشة</h3>
+      <p>أرسل شاشتك للمشاهد</p>
+    </button>
+    <button class="mode-card viewer" id="modeViewer" onclick="setMode('viewer')">
+      <span class="mode-icon">👁️</span>
+      <h3>مشاهدة الشاشة</h3>
+      <p>اتصل وشاهد شاشة المضيف</p>
+    </button>
+  </div>
+
+  <!-- ════ قسم التعليمات ════ -->
+  <div class="instructions" id="instructionsPanel">
+    <h2>
+      <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"/><line x1="12" y1="8" x2="12" y2="12"/><line x1="12" y1="16" x2="12.01" y2="16"/></svg>
+      طريقة الاستخدام
+    </h2>
+    <div class="steps" id="hostInstructions">
+      <div class="step">
+        <div class="step-n">١</div>
+        <div class="step-content">
+          <h4>المضيف: ابدأ المشاركة</h4>
+          <p>اضغط «بدء المشاركة»، امنح الإذن للمتصفح، ثم اضغط «إنشاء العرض».</p>
+        </div>
+      </div>
+      <div class="step">
+        <div class="step-n">٢</div>
+        <div class="step-content">
+          <h4>أرسل نص العرض للمشاهد</h4>
+          <p>انسخ نص العرض وأرسله للمشاهد عبر أي وسيلة (واتساب، إيميل...).</p>
+        </div>
+      </div>
+      <div class="step">
+        <div class="step-n">٣</div>
+        <div class="step-content">
+          <h4>الصق الإجابة واتصل</h4>
+          <p>بعد أن يرسل المشاهد الإجابة، الصقها واضغط «تطبيق الإجابة».</p>
+        </div>
+      </div>
+    </div>
+    <div class="steps hidden" id="viewerInstructions">
+      <div class="step">
+        <div class="step-n">١</div>
+        <div class="step-content">
+          <h4>المشاهد: الصق العرض</h4>
+          <p>الصق نص العرض الذي أرسله المضيف في الحقل المخصص.</p>
+        </div>
+      </div>
+      <div class="step">
+        <div class="step-n">٢</div>
+        <div class="step-content">
+          <h4>أنشئ الإجابة وأرسلها</h4>
+          <p>اضغط «إنشاء الإجابة»، انسخها وأرسلها للمضيف.</p>
+        </div>
+      </div>
+      <div class="step">
+        <div class="step-n">٣</div>
+        <div class="step-content">
+          <h4>انتظر البث</h4>
+          <p>بعد أن يطبق المضيف الإجابة، ستظهر الشاشة هنا تلقائياً.</p>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ════════════ قسم المضيف ════════════ -->
+  <div id="hostSection">
+
+    <!-- الخطوة 1 -->
+    <div class="panel">
+      <div class="panel-header">
+        <div class="panel-num">١</div>
+        إعدادات المشاركة
+      </div>
+      <div class="panel-body">
+        <div class="toggle-row">
+          <label class="toggle">
+            <input type="checkbox" id="audioToggle" checked>
+            <div class="toggle-track"></div>
+          </label>
+          <div class="toggle-info">
+            <div class="toggle-label">مشاركة صوت الميكروفون</div>
+            <div class="toggle-desc">سيطلب المتصفح إذن الميكروفون</div>
+          </div>
+        </div>
+        <div class="btn-row" style="flex-direction:column">
+          <button class="btn btn-primary" id="btnStartShare" onclick="startSharing()">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><circle cx="12" cy="12" r="10"/><polygon points="10 8 16 12 10 16 10 8"/></svg>
+            بدء المشاركة
+          </button>
+          <button class="btn btn-danger btn-sm" id="btnStopShare" onclick="stopSharing()" disabled>
+            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><rect x="3" y="3" width="18" height="18" rx="2"/></svg>
+            إيقاف المشاركة
+          </button>
+        </div>
+      </div>
+    </div>
+
+    <!-- معاينة محلية -->
+    <div class="panel">
+      <div class="panel-header">
+        <div class="panel-num">٢</div>
+        معاينة محلية
+      </div>
+      <div class="panel-body">
+        <div class="video-wrapper">
+          <video id="localVideo" autoplay muted playsinline></video>
+          <div class="video-placeholder" id="localPlaceholder">
+            <div class="icon">🖥️</div>
+            <span>تظهر المعاينة بعد بدء المشاركة</span>
+          </div>
+          <div class="video-badge" id="localBadge" style="display:none">معاينة محلية</div>
+        </div>
+      </div>
+    </div>
+
+    <!-- تبادل الإشارة -->
+    <div class="panel">
+      <div class="panel-header">
+        <div class="panel-num">٣</div>
+        تبادل الإشارة (عرض ← إجابة)
+      </div>
+      <div class="panel-body">
+        <div class="sdp-group">
+          <span class="sdp-label">① نص العرض (أرسله للمشاهد)</span>
+          <textarea class="sdp-area" id="offerOutput" readonly placeholder="أنشئ العرض بعد بدء مشاركة الشاشة..."></textarea>
+          <div class="btn-row">
+            <button class="btn btn-primary btn-sm" id="btnGenOffer" onclick="createOffer()" disabled>
+              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="16 18 22 12 16 6"/><polyline points="8 6 2 12 8 18"/></svg>
+              إنشاء العرض
+            </button>
+            <button class="btn btn-ghost btn-sm" id="btnCopyOffer" onclick="copyText('offerOutput')" disabled>
+              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="9" y="9" width="13" height="13" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg>
+              نسخ العرض
+            </button>
+          </div>
+        </div>
+        <div class="sdp-group">
+          <span class="sdp-label">② الصق إجابة المشاهد هنا</span>
+          <textarea class="sdp-area" id="answerInput" placeholder="الصق نص الإجابة الذي أرسله المشاهد..."></textarea>
+          <div class="btn-row">
+            <button class="btn btn-violet" id="btnApplyAnswer" onclick="applyAnswer()" disabled>
+              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="20 6 9 17 4 12"/></svg>
+              تطبيق الإجابة والاتصال
+            </button>
+          </div>
+        </div>
+      </div>
+    </div>
+
+  </div><!-- /hostSection -->
+
+  <!-- ════════════ قسم المشاهد ════════════ -->
+  <div id="viewerSection" class="hidden">
+
+    <!-- الخطوة 1 -->
+    <div class="panel">
+      <div class="panel-header">
+        <div class="panel-num">١</div>
+        استلام العرض من المضيف
+      </div>
+      <div class="panel-body">
+        <div class="sdp-group">
+          <span class="sdp-label">الصق نص العرض هنا</span>
+          <textarea class="sdp-area" id="offerInput" placeholder="الصق نص العرض الذي أرسله المضيف..."></textarea>
+        </div>
+        <div class="btn-row">
+          <button class="btn btn-primary" id="btnGenAnswer" onclick="createAnswer()">
+            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="16 18 22 12 16 6"/><polyline points="8 6 2 12 8 18"/></svg>
+            إنشاء الإجابة
+          </button>
+        </div>
+      </div>
+    </div>
+
+    <!-- الخطوة 2 -->
+    <div class="panel">
+      <div class="panel-header">
+        <div class="panel-num">٢</div>
+        أرسل الإجابة للمضيف
+      </div>
+      <div class="panel-body">
+        <div class="sdp-group">
+          <span class="sdp-label">نص الإجابة (أرسله للمضيف)</span>
+          <textarea class="sdp-area" id="answerOutput" readonly placeholder="تظهر الإجابة بعد معالجة العرض..."></textarea>
+          <div class="btn-row">
+            <button class="btn btn-ghost btn-sm" id="btnCopyAnswer" onclick="copyText('answerOutput')" disabled>
+              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="9" y="9" width="13" height="13" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2v1"/></svg>
+              نسخ الإجابة
+            </button>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- البث المباشر -->
+    <div class="panel">
+      <div class="panel-header">
+        <div class="panel-num">٣</div>
+        الشاشة المباشرة
+      </div>
+      <div class="panel-body">
+        <div class="video-wrapper">
+          <video id="remoteVideo" autoplay playsinline controls></video>
+          <div class="video-placeholder" id="remotePlaceholder">
+            <div class="icon">📡</div>
+            <span>ينتظر البث المباشر...</span>
+          </div>
+          <div class="live-badge" id="liveBadge" style="display:none">
+            <div class="dot connected" style="width:6px;height:6px;box-shadow:none"></div>
+            مباشر
+          </div>
+        </div>
+        <div class="btn-row" style="margin-top:12px">
+          <button class="btn btn-ghost btn-sm" onclick="reconnect()" style="flex:none;width:100%">
+            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="1 4 1 10 7 10"/><path d="M3.51 15a9 9 0 1 0 .49-4.5"/></svg>
+            إعادة الاتصال
+          </button>
+        </div>
+      </div>
+    </div>
+
+  </div><!-- /viewerSection -->
+
+  <!-- سجل النشاط -->
+  <div class="panel">
+    <div class="panel-header">
+      <div class="panel-num">📋</div>
+      سجل النشاط
+    </div>
+    <div class="panel-body" style="padding:12px 14px">
+      <div class="log-box" id="logBox"></div>
+    </div>
+  </div>
+
+</div><!-- /app -->
+
+<!-- Bottom Navigation (APK style) -->
+<nav class="bottom-nav">
+  <button class="nav-btn active" id="navHost" onclick="setMode('host')">
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round">
+      <rect x="2" y="3" width="20" height="14" rx="2"/>
+      <line x1="8" y1="21" x2="16" y2="21"/>
+      <line x1="12" y1="17" x2="12" y2="21"/>
+    </svg>
+    مضيف
+  </button>
+  <button class="nav-btn" id="navViewer" onclick="setMode('viewer')">
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round">
+      <path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"/>
+      <circle cx="12" cy="12" r="3"/>
+    </svg>
+    مشاهد
+  </button>
+  <button class="nav-btn" onclick="toggleInstructions()">
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round">
+      <circle cx="12" cy="12" r="10"/>
+      <line x1="12" y1="8" x2="12" y2="12"/>
+      <line x1="12" y1="16" x2="12.01" y2="16"/>
+    </svg>
+    مساعدة
+  </button>
+</nav>
+
+<!-- Toast -->
+<div class="toast" id="toast"></div>
+
+<script>
+// ─── Service Worker (offline support for APK) ─────────────────────────────────
+if ('serviceWorker' in navigator) {
+  const swCode = `
+    self.addEventListener('install', e => self.skipWaiting());
+    self.addEventListener('activate', e => e.waitUntil(clients.claim()));
+    self.addEventListener('fetch', e => e.respondWith(fetch(e.request).catch(() => caches.match(e.request))));
+  `;
+  const blob = new Blob([swCode], { type: 'application/javascript' });
+  const swUrl = URL.createObjectURL(blob);
+  navigator.serviceWorker.register(swUrl).catch(() => {});
+}
+
+// ─── State ────────────────────────────────────────────────────────────────────
+let pc = null;
+let localStream = null;
+let currentMode = 'host';
+
+const ICE_SERVERS = [
+  { urls: 'stun:stun.l.google.com:19302' },
+  { urls: 'stun:stun1.l.google.com:19302' },
+  { urls: 'stun:stun.cloudflare.com:3478' }
+];
+
+const PC_CONFIG = {
+  iceServers: ICE_SERVERS,
+  iceCandidatePoolSize: 10
+};
+
+// ─── UI ───────────────────────────────────────────────────────────────────────
+function log(msg, type = 'info') {
+  const box = document.getElementById('logBox');
+  const now = new Date().toLocaleTimeString('ar-EG', { hour12: false });
+  const el = document.createElement('div');
+  el.className = `log-entry ${type}`;
+  el.innerHTML = `<span class="log-time">${now}</span><span class="log-msg"> ${msg}</span>`;
+  box.appendChild(el);
+  box.scrollTop = box.scrollHeight;
+}
+
+function setStatus(state, text) {
+  document.getElementById('statusDot').className = `dot ${state}`;
+  document.getElementById('statusText').textContent = text;
+}
+
+function showToast(msg) {
+  const t = document.getElementById('toast');
+  t.textContent = msg;
+  t.classList.add('show');
+  setTimeout(() => t.classList.remove('show'), 2400);
+}
+
+function copyText(id) {
+  const el = document.getElementById(id);
+  if (!el.value) return;
+  if (navigator.clipboard) {
+    navigator.clipboard.writeText(el.value).then(() => showToast('✓ تم النسخ إلى الحافظة'));
+  } else {
+    el.select();
+    document.execCommand('copy');
+    showToast('✓ تم النسخ');
+  }
+}
+
+function toggleInstructions() {
+  const p = document.getElementById('instructionsPanel');
+  p.style.display = p.style.display === 'none' ? '' : 'none';
+}
+
+// ─── Mode ─────────────────────────────────────────────────────────────────────
+function setMode(mode) {
+  currentMode = mode;
+  document.getElementById('hostSection').classList.toggle('hidden', mode !== 'host');
+  document.getElementById('viewerSection').classList.toggle('hidden', mode !== 'viewer');
+  document.getElementById('modeHost').classList.toggle('active', mode === 'host');
+  document.getElementById('modeViewer').classList.toggle('active', mode === 'viewer');
+  document.getElementById('navHost').classList.toggle('active', mode === 'host');
+  document.getElementById('navViewer').classList.toggle('active', mode === 'viewer');
+  document.getElementById('hostInstructions').classList.toggle('hidden', mode !== 'host');
+  document.getElementById('viewerInstructions').classList.toggle('hidden', mode !== 'viewer');
+  log(mode === 'host' ? 'تم التبديل إلى وضع المضيف' : 'تم التبديل إلى وضع المشاهد');
+}
+
+// ─── PeerConnection ───────────────────────────────────────────────────────────
+function createPC() {
+  if (pc) { pc.close(); pc = null; }
+  pc = new RTCPeerConnection(PC_CONFIG);
+
+  pc.oniceconnectionstatechange = () => {
+    const s = pc.iceConnectionState;
+    const stateMap = {
+      connected:    ['connected', 'متصل ✓'],
+      completed:    ['connected', 'متصل ✓'],
+      disconnected: ['error', 'انقطع الاتصال'],
+      failed:       ['error', 'فشل الاتصال'],
+      checking:     ['connecting', 'يتحقق...'],
+    };
+    const [cls, label] = stateMap[s] || ['', 'غير متصل'];
+    setStatus(cls, label);
+    log(`ICE: ${s}`, s === 'connected' || s === 'completed' ? 'ok' : s === 'failed' ? 'error' : 'info');
+  };
+
+  pc.onconnectionstatechange = () => {
+    log(`الاتصال: ${pc.connectionState}`, pc.connectionState === 'connected' ? 'ok' : pc.connectionState === 'failed' ? 'error' : 'info');
+  };
+
+  // استلام البث (مشاهد)
+  pc.ontrack = (e) => {
+    if (currentMode !== 'viewer') return;
+    const video = document.getElementById('remoteVideo');
+    if (!video.srcObject) video.srcObject = new MediaStream();
+    e.streams[0].getTracks().forEach(t => {
+      if (!video.srcObject.getTracks().includes(t)) video.srcObject.addTrack(t);
+    });
+    document.getElementById('remotePlaceholder').style.display = 'none';
+    document.getElementById('liveBadge').style.display = 'flex';
+    log('تم استلام البث المباشر ✓', 'ok');
+  };
+
+  return pc;
+}
+
+// ─── ICE gather wait ─────────────────────────────────────────────────────────
+function waitForICE() {
+  return new Promise(resolve => {
+    if (pc.iceGatheringState === 'complete') { resolve(); return; }
+    const h = () => {
+      if (pc.iceGatheringState === 'complete') { pc.removeEventListener('icegatheringstatechange', h); resolve(); }
+    };
+    pc.addEventListener('icegatheringstatechange', h);
+    setTimeout(resolve, 5000);
+  });
+}
+
+// ─── HOST: بدء المشاركة ──────────────────────────────────────────────────────
+async function startSharing() {
+  try {
+    const withAudio = document.getElementById('audioToggle').checked;
+    log('جارٍ طلب الإذن لمشاركة الشاشة...');
+    setStatus('connecting', 'جارٍ الطلب...');
+
+    const displayStream = await navigator.mediaDevices.getDisplayMedia({
+      video: { width: { ideal: 1920 }, height: { ideal: 1080 }, frameRate: { ideal: 30, max: 60 }, cursor: 'always' },
+      audio: false
+    });
+
+    if (withAudio) {
+      try {
+        const micStream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true } });
+        micStream.getAudioTracks().forEach(t => displayStream.addTrack(t));
+      } catch {
+        log('لم يُمنح إذن الميكروفون - المشاركة بدون صوت', 'warn');
+      }
+    }
+
+    localStream = displayStream;
+    const lv = document.getElementById('localVideo');
+    lv.srcObject = localStream;
+    document.getElementById('localPlaceholder').style.display = 'none';
+    document.getElementById('localBadge').style.display = 'block';
+
+    displayStream.getVideoTracks()[0].onended = () => stopSharing();
+
+    document.getElementById('btnStartShare').disabled = true;
+    document.getElementById('btnStopShare').disabled = false;
+    document.getElementById('btnGenOffer').disabled = false;
+    setStatus('', 'جاهز للمشاركة');
+    log('تم بدء مشاركة الشاشة بنجاح ✓', 'ok');
+  } catch (err) {
+    log(`خطأ في التصاريح: ${err.message}`, 'error');
+    setStatus('error', 'رُفض الإذن');
+  }
+}
+
+function stopSharing() {
+  if (localStream) { localStream.getTracks().forEach(t => t.stop()); localStream = null; }
+  document.getElementById('localVideo').srcObject = null;
+  document.getElementById('localPlaceholder').style.display = 'flex';
+  document.getElementById('localBadge').style.display = 'none';
+  document.getElementById('btnStartShare').disabled = false;
+  document.getElementById('btnStopShare').disabled = true;
+  document.getElementById('btnGenOffer').disabled = true;
+  document.getElementById('btnCopyOffer').disabled = true;
+  document.getElementById('btnApplyAnswer').disabled = true;
+  document.getElementById('offerOutput').value = '';
+  setStatus('', 'غير متصل');
+  log('تم إيقاف المشاركة');
+  if (pc) { pc.close(); pc = null; }
+}
+
+// ─── HOST: إنشاء العرض ───────────────────────────────────────────────────────
+async function createOffer() {
+  if (!localStream) { log('ابدأ المشاركة أولاً', 'warn'); return; }
+  createPC();
+  localStream.getTracks().forEach(t => pc.addTrack(t, localStream));
+
+  // تحسين الكمون
+  pc.getSenders().forEach(s => {
+    if (s.track?.kind === 'video') {
+      const p = s.getParameters();
+      if (p.encodings) {
+        p.encodings.forEach(e => { e.maxBitrate = 8_000_000; e.networkPriority = 'high'; });
+        s.setParameters(p).catch(() => {});
+      }
+    }
+  });
+
+  log('جارٍ جمع مرشحي ICE...');
+  const offer = await pc.createOffer({ offerToReceiveAudio: false, offerToReceiveVideo: false });
+  await pc.setLocalDescription(offer);
+  await waitForICE();
+
+  const sdp = JSON.stringify({ sdp: pc.localDescription.sdp, type: pc.localDescription.type });
+  document.getElementById('offerOutput').value = sdp;
+  document.getElementById('btnCopyOffer').disabled = false;
+  document.getElementById('btnApplyAnswer').disabled = false;
+  log('العرض جاهز - انسخه وأرسله للمشاهد ✓', 'ok');
+}
+
+// ─── HOST: تطبيق الإجابة ─────────────────────────────────────────────────────
+async function applyAnswer() {
+  const raw = document.getElementById('answerInput').value.trim();
+  if (!raw) { log('الصق إجابة المشاهد أولاً', 'warn'); return; }
+  try {
+    await pc.setRemoteDescription(new RTCSessionDescription(JSON.parse(raw)));
+    log('تم تطبيق الإجابة - انتظار اتصال ICE...', 'ok');
+    setStatus('connecting', 'يتصل...');
+  } catch (e) {
+    log(`إجابة غير صالحة: ${e.message}`, 'error');
+  }
+}
+
+// ─── VIEWER: إنشاء الإجابة ───────────────────────────────────────────────────
+async function createAnswer() {
+  const raw = document.getElementById('offerInput').value.trim();
+  if (!raw) { log('الصق نص العرض أولاً', 'warn'); return; }
+  try {
+    createPC();
+    await pc.setRemoteDescription(new RTCSessionDescription(JSON.parse(raw)));
+    log('تم قبول العرض - جارٍ إنشاء الإجابة...');
+    const answer = await pc.createAnswer();
+    await pc.setLocalDescription(answer);
+    await waitForICE();
+
+    const sdp = JSON.stringify({ sdp: pc.localDescription.sdp, type: pc.localDescription.type });
+    document.getElementById('answerOutput').value = sdp;
+    document.getElementById('btnCopyAnswer').disabled = false;
+    log('الإجابة جاهزة - انسخها وأرسلها للمضيف ✓', 'ok');
+    setStatus('connecting', 'في انتظار المضيف...');
+  } catch (e) {
+    log(`خطأ في معالجة العرض: ${e.message}`, 'error');
+  }
+}
+
+// ─── إعادة الاتصال ───────────────────────────────────────────────────────────
+function reconnect() {
+  document.getElementById('remoteVideo').srcObject = null;
+  document.getElementById('remotePlaceholder').style.display = 'flex';
+  document.getElementById('liveBadge').style.display = 'none';
+  document.getElementById('offerInput').value = '';
+  document.getElementById('answerOutput').value = '';
+  document.getElementById('btnCopyAnswer').disabled = true;
+  if (pc) { pc.close(); pc = null; }
+  setStatus('', 'غير متصل');
+  log('جاهز لإعادة الاتصال - الصق عرضاً جديداً', 'warn');
+}
+
+// ─── تشغيل ───────────────────────────────────────────────────────────────────
+log('بيركاست جاهز - اختر الوضع المناسب أعلاه');
+if (!navigator.mediaDevices?.getDisplayMedia) {
+  log('⚠ مشاركة الشاشة غير مدعومة في هذا المتصفح', 'error');
+}
+
+// منع التكبير عند النقر المزدوج
+let lastTap = 0;
+document.addEventListener('touchend', e => {
+  const now = Date.now();
+  if (now - lastTap < 300) e.preventDefault();
+  lastTap = now;
+}, { passive: false });
+</script>
+</body>
+</html>
